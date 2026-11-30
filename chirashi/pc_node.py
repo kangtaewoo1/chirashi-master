@@ -336,9 +336,9 @@ def _process_site(s, cfg):
         # ★작업실 이력 유지(2026-09-15 대표님 '노드 발행+작업실 이력 유지'): 서버가 claim 때 배정한
         #   작업실 키워드(kw)·작업실명이 있으면 그걸로 발행하고 회신에 실어 서버 이력이 작업실별로 쌓이게 한다.
         #   없으면(구버전/후보) 기존대로 통합풀 랜덤.
-        _srv_kw = s.get("kw") or {}
-        if _srv_kw.get("지역") or _srv_kw.get("서비스"):
-            kw = {"지역": _srv_kw.get("지역",""), "서비스": _srv_kw.get("서비스",""), "브랜드": _srv_kw.get("브랜드","")}
+        _srv_kw = s.get("kw") if isinstance(s.get("kw"), dict) else {}   # ★서버 kw는 dict만 신뢰(튜플→JSON배열 방어)
+        if _srv_kw.get("지역") or _srv_kw.get("서비스") or _srv_kw.get("_main"):
+            kw = _srv_kw   # ★지역/서비스 조합이든 _main_only(메인 한 줄) 조합이든 그대로 generate_article로 — app이 두 형식 다 처리(2026-12-01 수정)
         else:
             pool = app.collect_all_keywords()
             # ★인천노래방 폴백 제거(2026-09-29 대표님 '인천노래방 테스트용으로 계속되냐'): 서버가 kw를 안
@@ -356,7 +356,7 @@ def _process_site(s, cfg):
         html, title = app.generate_article(kw, cfg, unique=True,
                                            workroom_id=s.get("workroom_id") or None,
                                            image_urls=s.get("image_urls") or None)
-        res.update({"title": title, "region": kw.get("지역", ""), "service": kw.get("서비스", ""),
+        res.update({"title": title, "region": kw.get("지역", "") or kw.get("_main",""), "service": kw.get("서비스", ""),
                     "workroom_id": s.get("workroom_id",""), "workroom_name": s.get("workroom_name","")})   # 서버 이력(작업실별)용
         ok, msg = app.do_post(site, title, html, skip_login=False)   # 저장 계정으로 로그인 발행
         # ★로그인 필요 사이트 자동가입 후 발행(대표님 지시 2026-09-14): 저장 계정이 없거나 로그인폼이라
