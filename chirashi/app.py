@@ -12473,7 +12473,20 @@ BLOCK_UA=['bot','crawler','spider','scrapy','ahrefs','semrush','mj12','dotbot','
           'httpclient','curl','wget','headless','phantom','slurp','baiduspider','yandex','censys','zgrab']
 @app.after_request
 def _sec_headers(resp):
-    # 검색엔진 색인·아카이브 금지 + 임베드(아이프레임) 차단 + 스니핑·캐시 방지
+    # ★업로드/생성 이미지(/media, 전용도메인 tw-image.com)는 전역 noindex·no-store에서 제외(2026-12-01 실측 발견):
+    #   전역 X-Robots-Tag noimageindex가 이미지에도 걸려 구글이 이미지를 색인 안 함=이미지SEO 전체 무력화였음.
+    #   no-store도 걸려 Cloudflare 엣지캐시 BYPASS=느림/서버부하. → 이미지는 '색인 허용 + 장기 캐시(고유 파일명=불변)'.
+    try: _isimg=request.path.startswith('/media/')
+    except Exception: _isimg=False
+    if _isimg:
+        resp.headers['X-Content-Type-Options']='nosniff'
+        resp.headers['Cache-Control']='public, max-age=31536000, immutable'
+        resp.headers['CDN-Cache-Control']='public, max-age=31536000'
+        resp.headers['Cloudflare-CDN-Cache-Control']='public, max-age=31536000'
+        resp.headers.pop('X-Robots-Tag', None)   # 색인 허용(noimageindex 제거)
+        resp.headers.pop('Pragma', None)
+        return resp
+    # 검색엔진 색인·아카이브 금지 + 임베드(아이프레임) 차단 + 스니핑·캐시 방지 (대시보드/HTML 전용)
     resp.headers['X-Robots-Tag']='noindex, nofollow, noarchive, nosnippet, noimageindex'
     resp.headers['X-Frame-Options']='DENY'
     resp.headers['Content-Security-Policy']="frame-ancestors 'none'"
