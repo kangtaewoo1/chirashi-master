@@ -13591,6 +13591,7 @@ def api_pipeline_claim_sites():
                     'login_required':bool(s.get('login_required')),'signup_exhausted':bool(s.get('signup_exhausted')),
                     'mb_id':s.get('mb_id',''),'mb_pass':_decrypt_password(s.get('mb_pass_enc') or s.get('mb_pass','')),
                     'name':s.get('name') or s.get('site_url',''),
+                    'posting_authorized':True,   # ★claim-sites는 posting_authorized=True만 선별하는데 picked에 안 실어 노드 do_post가 전부 '승인 필요' 보류하던 버그(2026-12-01, 후보경로와 동일 유형)
                     'workroom_id':_wid,'workroom_name':_wname,'image_urls':_wimgs,'kw':_kw})
             changed=True
         if changed: save_sites(sites)
