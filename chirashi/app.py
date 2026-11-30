@@ -113,7 +113,15 @@ def _abs_media_url(u):
         풀려 깨진다 — 이미지는 우리 서버에 있으므로 절대 URL이어야 한다.)"""
     u=str(u or '').strip()
     if u.startswith('http://') or u.startswith('https://'): return u
-    if u.startswith('/'): return _public_base_url()+u
+    if u.startswith('/'):
+        # ★전용 이미지 도메인(구글 이미지SEO, 대표님 2026-12-01): image_cdn_domain 설정 시 이미지 URL을 그 도메인으로.
+        #   그 도메인은 Cloudflare 터널 공개호스트로 같은 Flask(8888)에 연결 → /media 동일 서빙. 빈값이면 기존 도메인.
+        try: _cdn=str(load_config().get('image_cdn_domain') or '').strip()
+        except Exception: _cdn=''
+        if _cdn:
+            if not _cdn.startswith(('http://','https://')): _cdn='https://'+_cdn
+            return _cdn.rstrip('/')+u
+        return _public_base_url()+u
     return u
 
 def _workroom_image_urls(workroom_id):
