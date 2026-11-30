@@ -16178,9 +16178,17 @@ def api_ops_overview():
     try: _sdone=sum(int(s.get('posted_today',0) or 0) for s in sites if s.get('posted_date')==today)
     except Exception: _sdone=0
     done=max(st.get('done',0),_lst.get('done',0),_sdone); failed=max(st.get('failed',0),_lst.get('failed',0))
+    _nowt=time.time()
+    with _NODE_LOCK:
+        _nodes=[{'node_id':b.get('node_id'),'online':(_nowt-float(b.get('last',0) or 0))<120,
+                 'ago':int(_nowt-float(b.get('last',0) or 0)),
+                 'publish':int(b.get('publish',0) or 0),'signup':int(b.get('signup',0) or 0),
+                 'discover':int(b.get('discover',0) or 0),'action':str(b.get('action') or '')[:80],
+                 'turnstile_pending':int(b.get('turnstile_pending',0) or 0)}
+                for b in sorted(NODE_BEATS.values(),key=lambda b:b.get('last',0),reverse=True)]
     return jsonify({'ok':True,'now':now.strftime('%Y-%m-%d %H:%M:%S'),
         'switches':{k:cfg.get(k) for k in _OPS_CONTROL_SPEC},
-        'mem':_ops_mem(),'load':load1,'workers_alive':wr,
+        'mem':_ops_mem(),'load':load1,'workers_alive':wr,'nodes':_nodes,
         'today':{'done':done,'failed':failed,'posting':st.get('posting',0),
                  'rate':(round(done*100/(done+failed)) if (done+failed) else None)},
         'minutes':minutes,'top_sites':top,'sites':counts,
@@ -18035,9 +18043,11 @@ async function loadNow(){
     :'제한 없음';
   const memTxt=m.total_mb?`여유 <span class="mono">${(m.avail_mb/1024).toFixed(1)}</span>GB / <span class="mono">${(m.total_mb/1024).toFixed(1)}</span>GB`:'확인 불가';
   const suTxt=su.running?`진행 <span class="mono">${su.done}/${su.total}</span> · 성공 <span class="mono">${su.ok}</span>`:(su.total?`쉬는 중 · 지난 실행 성공 <span class="mono">${su.ok}/${su.total}</span>`:'쉬는 중');
+  const nodeTxt=(o.nodes&&o.nodes.length)?o.nodes.map(n=>`<span class="mono">${esc(n.node_id)}</span> ${n.online?'🟢 온라인':'⚪ 끊김 '+Math.round(n.ago/60)+'분전'} · 발행 <span class="mono">${fmt(n.publish)}</span> · 가입 <span class="mono">${fmt(n.signup)}</span>${n.turnstile_pending?` · <span class="warn">🖱 클릭대기 ${n.turnstile_pending}</span>`:''}${n.action?`<span class="sub"> · ${esc(n.action)}</span>`:''}`).join('<br>'):'없음 — 서버 단독 발행';
   const rows=[
     ['자동 발행',sw.publish_loop_enabled?'<span class="on-t">켜짐</span>':'<span class="off-t">꺼짐</span>'],
-    ['워커',`설정 <span class="mono">${sw.workroom_workers??'–'}</span> · 작동 <span class="mono">${o.workers_alive}</span>`],
+    ['서버 워커',`설정 <span class="mono">${sw.workroom_workers??'–'}</span> · 작동 <span class="mono">${o.workers_alive}</span>`],
+    ['연결된 노드(PC)',nodeTxt],
     ['사이트당 제한',lim],
     ['서버 메모리',memTxt+(o.load!=null?` · 부하 <span class="mono">${o.load}</span>`:'')],
     ['회원 가입 작업',suTxt],
