@@ -2590,6 +2590,25 @@ def _insert_spread(html, blks):
         html=html[:pos]+b+html[pos:]
     return html
 
+# ★머니사이트 백링크(2026-12-01 대표님 'room-karaoke24로 백링크'): 수천 찌라시 글이 머니사이트로 앵커 백링크.
+#   앵커는 지역+노래방(타깃이 노래방 사이트라 주제일치=SEO 최적, 지역마다 달라 footprint 적음), 문장도 랜덤.
+_MONEY_SENT=['좀 더 자세한 정보는 {a}에서 확인하실 수 있습니다.','{a} 쪽도 함께 참고하시면 도움이 됩니다.',
+             '관련 안내는 {a}를 통해 보실 수 있어요.','{a}에서 더 많은 정보를 찾아보실 수 있습니다.',
+             '궁금한 점은 {a}도 살펴보시길 권합니다.','자세한 내용은 {a}를 참고해 주세요.']
+def _money_backlink_html(region, service, cfg):
+    """머니사이트로 가는 본문 앵커 백링크 1개(<p> 리스트). 없으면 []."""
+    try:
+        url=(cfg.get('money_backlink_url') or '').strip()
+        if not url or not cfg.get('money_backlink_on', True): return []
+        rg=(str(region or '').strip())
+        anchors=[rg+'노래방', rg+' 노래방', rg+'가라오케', rg+'노래방 추천', '노래방 정보', rg+' 유흥 정보']
+        anchors=[a.strip() for a in anchors if a.strip() and a.strip()!='노래방']
+        anc=random.choice(anchors) if anchors else '노래방 정보'
+        a='<a href="'+html_lib.escape(url,quote=True)+'" target="_blank">'+html_lib.escape(anc)+'</a>'
+        return ['<p style="line-height:1.9;">'+random.choice(_MONEY_SENT).replace('{a}',a)+'</p>']
+    except Exception:
+        return []
+
 def generate_article(keywords, cfg, unique=True, workroom_id=None, image_urls=None, site=None):
     """본문 생성. unique=True 면 제목/본문이 과거와 겹치지 않을 때까지 재생성(상시 다르게).
        workroom_id를 주면 그 작업실 전용 이미지 풀을 사용(없으면 이미지 없이 발행).
@@ -2600,6 +2619,7 @@ def generate_article(keywords, cfg, unique=True, workroom_id=None, image_urls=No
         try:
             if not (site or {}).get('strips_links'):   # 링크를 지우는 사이트엔 빈 문구만 남으므로 생략
                 _h=_insert_spread(_h,_related_links_html(_acr,_acs,workroom_id,cfg))
+                _h=_insert_spread(_h,_money_backlink_html(_acr,_acs,cfg))   # ★머니사이트 백링크 1개
         except Exception: pass
         try: return _insert_area_block(_h,_area_coverage_html(_acr,_acs,cfg,workroom_id))
         except Exception: return _h
