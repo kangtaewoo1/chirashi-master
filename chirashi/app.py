@@ -9770,7 +9770,7 @@ def discover_once(cfg=None, max_queries=10):
             'cursor':int(st.get('cursor',0) or 0),'fcursor':int(st.get('fcursor',0) or 0)}
     st.setdefault('fcursor',0)  # 기존 상태 호환(finder 커서 없던 날)
     target=max(0,int(cfg.get('discover_daily_target',500)))
-    qlimit=max(0,min(5000,int(cfg.get('discover_query_limit',500))))
+    qlimit=max(0,min(10000,int(cfg.get('discover_query_limit',500))))
     provider=(cfg.get('search_provider') or 'brave').lower()
     finder=_board_finder_queries(provider)          # 게시판 찾기(매일 우선)
     from discovery_quality import campaign_queries,select_discovery_query
