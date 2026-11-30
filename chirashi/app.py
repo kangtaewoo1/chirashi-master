@@ -506,7 +506,8 @@ def _gen_post_image(base_url, keyword, cfg, mode=None, brand='', phone='', seed=
             q=rnd.randint(84,92)
         _IMG_GEN_DIR.mkdir(parents=True,exist_ok=True)
         h=hashlib.md5((str(base_url)+str(keyword)+secrets.token_hex(6)).encode()).hexdigest()[:16]
-        fn=f'g_{h}.webp'; out=_IMG_GEN_DIR/fn
+        _kwslug=re.sub(r'[^0-9A-Za-z가-힣]+','',str(keyword or ''))[:24]   # ★구글 이미지SEO: 파일명에 키워드(한글 유지). g_ 접두 유지로 정리 glob 호환
+        fn=(f'g_{_kwslug}_{h}.webp' if _kwslug else f'g_{h}.webp'); out=_IMG_GEN_DIR/fn
         im.save(out,'WEBP',quality=q,method=4)
         # 디스크 폭주 방지: 가끔 gen 디렉토리가 너무 크면 오래된 것 정리.
         if rnd.random()<0.03:
