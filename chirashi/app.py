@@ -13160,6 +13160,7 @@ def api_pipeline_claim():
         #   휴대폰 본인인증(signup_phone_cert)만 자동 불가라 제외 유지.
         #   ★수동 추가(source='manual')는 쿨다운(_cool) 면제 — 대표님이 넣자마자 즉시 처리.
         _allow_ill=load_config().get('allow_illegal_boards')   # 대표님 지시: 허용 시 도박판도 노드에 claim 배정
+        _skip24=bool(_cfg_claim.get('node_skip_cafe24'))   # ★대표님 2026-12-01 'cafe24 캡차 사람대기 말고 그누보드 위주': 노드에 cafe24 후보 안 줌
         # ★언론사/관리자 오발굴 제외(2026-09-15): 새 후보는 media_admin 플래그로, 이미 검수된 옛 후보는
         #   저장된 title(board_name)에 언론 키워드가 있으면 claim에서 제외 — 재검수 전에도 헛가입 시도 차단.
         _MEDIA_T=['신문','일보','저널','투데이','타임스','미디어','뉴스','헤럴드','데일리','게시판관리','관리자매뉴얼']
@@ -13176,7 +13177,7 @@ def api_pipeline_claim():
               and c.get('reachable') and _has_write_path(c)
               and not _claim_active(c)
               and not c.get('signup_phone_cert')   # 휴대폰 본인인증만 제외(이메일 인증은 임시메일로 시도)
-              and not (c.get('platform')=='cafe24' and _ver<2)   # 옛 노드(ver<2)엔 cafe24 안 줌(위 주석)
+              and not (c.get('platform')=='cafe24' and (_ver<2 or _skip24))   # 옛 노드(ver<2)/node_skip_cafe24면 cafe24 안 줌
               and (c.get('source')=='manual' or float(c.get('last_pipeline_at',0) or 0) < _cool)]
         # 비회원(바로발행) 우선 → 그다음 로그인. (서버 파이프라인과 동일한 우선순위 감각)
         def _prio(c):
@@ -13552,8 +13553,9 @@ def api_pipeline_claim_sites():
         for s in sites:   # 만료된 claim 회수
             if s.get('pc_claim_by') and float(s.get('pc_claim_expire',0) or 0)<=now:
                 s['pc_claim_by']=''; s['pc_claim_expire']=0; changed=True
+        _skip24=bool(_cfg.get('node_skip_cafe24'))   # ★대표님 2026-12-01: 노드는 cafe24(Turnstile 사람대기) 말고 그누보드 위주
         elig=[s for s in sites
-              if (s.get('node_only') or s.get('platform')=='cafe24') and s.get('posting_authorized') is True
+              if (s.get('node_only') or (s.get('platform')=='cafe24' and not _skip24)) and s.get('posting_authorized') is True
               and not _blocked(s)
               and not (s.get('pc_claim_by') and float(s.get('pc_claim_expire',0) or 0)>now)]
         elig.sort(key=lambda s:float(s.get('pc_last_try',0) or 0))
