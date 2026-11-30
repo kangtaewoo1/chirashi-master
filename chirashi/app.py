@@ -2473,7 +2473,13 @@ def _area_coverage_html(r, s, cfg, workroom_id=None):
                 seen.add(dn); near.append(dn)
             if len(near)>=16: break
         if len(near)<6: return ''
-        items=[x+random.choice(SERVICE_SUFFIXES) for x in near]
+        # ★카테고리 일치(2026-12-01 대표님 '중구쓰리노(유흥)인데 이용가능지역에 마사지/안마/스웨디시가 섞임'):
+        #   SERVICE_SUFFIXES는 유흥+마사지 혼합 리스트라 random.choice가 업종을 짬뽕함. 이 글의 업종(s)과 같은
+        #   카테고리(유흥 vs 마사지) 접미사만 뽑는다(_auto_subkeywords의 카테고리 일치와 동일 취지).
+        _MASSAGE_SFX={'안마','마사지','테라피','출장마사지','출장안마','스웨디시','건마'}
+        _is_massage=any(k in str(s) for k in ('마사지','안마','스웨디시','건마','테라피','타이','홈타이','왁싱','아로마','로미'))
+        _sfx=[x for x in SERVICE_SUFFIXES if (x in _MASSAGE_SFX)==_is_massage] or SERVICE_SUFFIXES
+        items=[x+random.choice(_sfx) for x in near]
         head=rn+s+' 이용 가능 지역'
         chips=' · '.join(items)
         return ('<h2 style="font-size:22px;font-weight:800;margin:36px 0 14px;padding-bottom:8px;'
