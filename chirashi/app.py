@@ -13570,7 +13570,11 @@ def api_pipeline_claim_sites():
                 s['pc_claim_by']=node_id; s['pc_claim_expire']=now+ttl; s['pc_last_try']=now
                 # ★노드는 로컬 workrooms.json이 비어 있어(설치 때 data 제외) workroom_id로 키워드를 못 찾는다.
                 #   서버가 그 작업실에서 조합을 하나 꺼내 kw로 실어줘야 '키워드 없음 스킵'을 면한다(2026-12-01 회귀수정).
-                _kw=(_pick_combo_for_room(_room) or {}) if _room else {}
+                _pk=_pick_combo_for_room(_room) if _room else None   # (room,combo,cur,total) 튜플 반환
+                _combo=_pk[1] if (_pk and len(_pk)>=2 and isinstance(_pk[1],dict)) else {}   # combo(dict)만 추출(튜플째 넘기면 JSON배열→노드 크래시)
+                # ★_main_only(메인 한 줄) 조합은 서버에서 _auto_subkeywords로 {지역,서비스,브랜드} 전개해 보냄 —
+                #   generate_article은 지역/서비스만 보고 _main_only를 직접 처리 못해(전개 안 하면 엉뚱한 기본 키워드 발행).
+                _kw=(_auto_subkeywords(_combo['_main']) if (_combo.get('_main_only') and _combo.get('_main')) else _combo)
                 picked.append({'id':s.get('id'),'site_url':s.get('site_url',''),'platform':s.get('platform',''),
                     'bo_table':s.get('bo_table',''),'write_url':s.get('write_url',''),
                     'write_entry_url':s.get('write_entry_url',''),'verified_post_url':s.get('verified_post_url',''),
