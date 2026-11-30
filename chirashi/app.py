@@ -2600,6 +2600,11 @@ def _money_backlink_html(region, service, cfg):
     try:
         url=(cfg.get('money_backlink_url') or '').strip()
         if not url or not cfg.get('money_backlink_on', True): return []
+        # ★일부 글만 머니사이트 백링크(2026-12-01 대표님 '너무 많이 걸면 링크 스킴으로 페널티'): money_backlink_ratio
+        #   비율(0~1, 기본 0.3=30%)로 랜덤 샘플링해 자연스러운 링크 프로필 유지. 나머지 글은 내부 관련글 링크만.
+        try: _ratio=float(cfg.get('money_backlink_ratio', 0.3) or 0.3)
+        except (TypeError,ValueError): _ratio=0.3
+        if random.random() >= max(0.0, min(1.0, _ratio)): return []
         rg=(str(region or '').strip())
         anchors=[rg+'노래방', rg+' 노래방', rg+'가라오케', rg+'노래방 추천', '노래방 정보', rg+' 유흥 정보']
         anchors=[a.strip() for a in anchors if a.strip() and a.strip()!='노래방']
