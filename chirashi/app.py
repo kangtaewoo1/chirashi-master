@@ -5096,12 +5096,13 @@ def gnuboard_post_http(site, title, content_html):
         if _structural and r.status_code in (403,404):
             return False,f'글쓰기 페이지 HTTP {r.status_code} — 구조적 차단(접근 거부/게시판 주소 확인)'
         return None,f'폼 GET {r.status_code} — 폴백'
-    if site.get('_vultr_direct'):
+    # ★보드가 선언한 charset을 신뢰(EUC-KR 레거시 보드 포함). Hetzner 이전 후 _vultr_direct가 꺼져
+    #   apparent_encoding 추측으로 빠지면서 EUC-KR 보드 발행이 깨지던 것 수정(2026-12-01).
+    try:
         from charset_guard import form_encoding
-        try: r.encoding=form_encoding(r)
-        except (ValueError,LookupError): return False,'제출 전 문자셋 선언 확인 실패'
-    else:
-        r.encoding=r.apparent_encoding or r.encoding
+        r.encoding=form_encoding(r)
+    except (ValueError,LookupError,ImportError):
+        r.encoding=r.apparent_encoding or r.encoding or 'utf-8'
     html=r.text or ''
     from form_schema import measure_html
     measured=measure_html(html,r.url,'write')
@@ -5267,15 +5268,11 @@ def gnuboard_post_http(site, title, content_html):
             except Exception: pass
         # ── 제출 ──
         try:
-            payload=data
             if site.get('_unattended_job'):
                 set_site_flag(site.get('id'),unattended_audit={'state':'result_review','checked_at':datetime.now().isoformat(timespec='seconds')})
-                if site.get('_vultr_direct'):
-                    from charset_guard import checked_payload
-                    try: payload=checked_payload(data,title,content_html,r.encoding)
-                    except (ValueError,UnicodeError,LookupError): return False,'제출 전 문자셋 손실 감지'
-                else:
-                    payload=urllib.parse.urlencode(data,encoding=r.encoding or 'utf-8').encode('ascii')
+            # ★항상 보드 charset으로 인코딩(EUC-KR 보드 mojibake 수정 2026-12-01). 그 charset에 없는 글자
+            #   (이모지 등)는 HTML 수치참조(&#NNN;)로 대체 — 발행 거부 없이 한글은 정확히 보드 charset으로 전송.
+            payload=urllib.parse.urlencode(data,encoding=(r.encoding or 'utf-8'),errors='xmlcharrefreplace').encode('ascii')
             pr=s.post(f'{bbs}/write_update.php',data=payload,timeout=20,verify=bool(site.get('_unattended_job')),
                       headers={'Referer':f'{bbs}/write.php?bo_table={bo}','Content-Type':'application/x-www-form-urlencoded'},allow_redirects=True)
         except Exception as e:
