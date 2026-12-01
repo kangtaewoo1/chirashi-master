@@ -9223,6 +9223,73 @@ def _recheck_write_form(c):
         pass
     return False
 
+_RESCREEN_DONE=[False]
+def _rescreen_rejected_once():
+    """★2026-12-02 대표님 '재검수 돌려줘': rejected·write_form=False 그누보드 풀 재판정.
+       배경: 기존 재검수 게이트(noform_recheck_v2=posting_authorized만, jsform_recheck_v1=ready/approved만)가
+       'rejected' 풀을 제외해 write_form=False·거절·그누보드 12,600곳이 영영 방치됨(실측 표본 ~36% 복구가능:
+       폼있음 ~20%=HTTP스크리너 오탐 + JS-WAF ~16%=cupid/slowAES 챌린지로 서버 HTTP가 stub만 받아 오탐).
+       동작: 청크(400) 단위 병렬 HTTP로 _recheck_write_form 재판정 →
+         ① 폼 재검출 성공 → status=ready·write_form=True·posting_authorized=True(서버/노드 발행가능)
+         ② CUPID/slowAES WAF 감지 → status=ready·needs_browser·js_waf(노드 크롬이 챌린지 자동통과 → 노드전담)
+         ③ 둘 다 아님 → rejected 유지(rescreen_v1 플래그만 — 재시도 안 함, 무해)
+       안전: 긴 크롤은 락 밖(스냅샷 복사본), 적용만 _cand_lock으로 청크당 1회 save_cands. 1회만 실행(_RESCREEN_DONE)."""
+    try:
+        import concurrent.futures as _cf
+        import requests as _rq
+    except Exception:
+        _RESCREEN_DONE[0]=True; return
+    _UA={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'}
+    with _cand_lock:
+        targets=[dict(c) for c in load_cands()
+                 if c.get('status')=='rejected' and not c.get('write_form')
+                 and str(c.get('platform') or 'gnuboard')=='gnuboard' and c.get('reachable')
+                 and not c.get('rescreen_v1')]
+    add_log(f'[재검수 시작] rejected·폼없음·그누보드 {len(targets)}곳 재판정(write_form 재검출 + JS-WAF 감지)','정리')
+    def _one(c):
+        try:
+            if _recheck_write_form(c):
+                return (c.get('id'),True,False,c.get('write_url') or '')
+            base=c.get('base') or ''
+            if not base:
+                _m=re.match(r'(https?://[^/]+)',str(c.get('url') or '')); base=_m.group(1) if _m else ''
+            waf=False
+            if base:
+                _bo=c.get('bo_table') or 'free'
+                try:
+                    _h=(_rq.get(base+f'/bbs/write.php?bo_table={_bo}',timeout=10,verify=False,headers=_UA).text or '')[:3000]
+                    waf=('cupid.js' in _h or 'slowAES' in _h or 'ckattempt' in _h)
+                except Exception: pass
+            return (c.get('id'),False,waf,'')
+        except Exception:
+            return (c.get('id'),False,False,'')
+    _rec=_waf=0; _CH=400
+    for _i in range(0,len(targets),_CH):
+        _chunk=targets[_i:_i+_CH]; _out={}
+        try:
+            with _cf.ThreadPoolExecutor(max_workers=12) as _ex:
+                for _cid,_ok,_wf,_wu in _ex.map(_one,_chunk): _out[_cid]=(_ok,_wf,_wu)
+        except Exception:
+            for _c in _chunk: _out.setdefault(_c.get('id'),(False,False,''))
+        with _cand_lock:
+            _cds=load_cands()
+            for _c in _cds:
+                _r=_out.get(_c.get('id'))
+                if not _r: continue
+                _ok,_wf,_wu=_r; _c['rescreen_v1']=True
+                if _ok:
+                    _c['status']='ready'; _c['write_form']=True; _c['posting_authorized']=True
+                    if _wu: _c['write_url']=_wu
+                    _c['reject_reason']='재검수: write_form 재검출(폼 있음 — 발행 대기)'; _rec+=1
+                elif _wf:
+                    _c['status']='ready'; _c['needs_browser']=True; _c['js_waf']=True; _c['posting_authorized']=True
+                    _c['reject_reason']='재검수: JS-WAF(cupid/slowAES) — 노드 브라우저가 챌린지 통과 발행'; _waf+=1
+            save_cands(_cds)
+        add_log(f'[재검수 진행] {min(_i+_CH,len(targets))}/{len(targets)} · 폼복구 {_rec} · WAF {_waf}','정리')
+        time.sleep(2)
+    add_log(f'[재검수 완료] 폼복구 {_rec}곳(ready·발행가능) + JS-WAF {_waf}곳(노드전담) / 대상 {len(targets)}곳','정리')
+    _RESCREEN_DONE[0]=True
+
 def screen_candidate(url, cfg=None):
     """HTTP 1~3회로 후보 자동 검수. 반환: 검수 결과 dict."""
     import requests as _rq
@@ -12096,6 +12163,10 @@ def discover_loop():
     while True:
         try:
             cfg=load_config()
+            # ★2026-12-02 재검수 1회 트리거: config rescreen_rejected_v1=True면 rejected 폼없음 그누보드 풀 재판정(백그라운드 1회).
+            if cfg.get('rescreen_rejected_v1') and not _RESCREEN_DONE[0]:
+                _RESCREEN_DONE[0]=True
+                threading.Thread(target=_rescreen_rejected_once,name='rescreen-once',daemon=True).start()
             provider=(cfg.get('search_provider') or 'brave').lower()
             ready=bool(cfg.get('brave_api_key')) if provider=='brave' else bool(cfg.get('google_api_key') and cfg.get('google_cx'))
             # 발행가능 사이트가 목표(site_goal)에 도달하면 발굴 중단 — Brave 크레딧 절약(전략C).
