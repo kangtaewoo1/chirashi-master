@@ -479,39 +479,82 @@ def _gen_post_image(base_url, keyword, cfg, mode=None, brand='', phone='', seed=
             im=ImageEnhance.Brightness(im).enhance(rnd.uniform(0.97,1.03))
             im=ImageEnhance.Contrast(im).enhance(rnd.uniform(0.97,1.03))
             q=rnd.randint(82,92)
-        else:  # overlay — 깨끗한 원본에 브랜드+번호+대각선 워터마크(발행마다 스타일 랜덤)
-            if H>=W and min(W,H)<1080:   # ★구글 이미지SEO(2026-12-02 대표님 경쟁사 역분석): 세로·정사각(인물 사진)만 짧은 변 1080 확보(경쟁사 1080 기준). 가로 배너(예 1200x630)는 과확대·파일폭증 방지 위해 원본 유지.
+        else:  # overlay — 다크+골드 고정 플레이트(뱃지 내상제로·픽업가능 + 브랜드 + 전화버튼), 배경 사진만 가변 (2026-12-02 대표님 확정)
+            # ★고정 디자인이라 같은 사진+같은 번호면 출력이 똑같아져 구글 중복제거에 걸림 → 눈에 안 띄는 미세 지터로
+            #   파일·지각해시 고유화(크롭 0~2%·밝기/대비 소폭). 디자인 룩은 그대로.
+            try:
+                _cx=int(W*rnd.uniform(0,0.02)); _cy=int(H*rnd.uniform(0,0.02))
+                if _cx or _cy: im=im.crop((_cx,_cy,W-_cx,H-_cy)); W,H=im.size
+                im=ImageEnhance.Brightness(im).enhance(rnd.uniform(0.98,1.02))
+                im=ImageEnhance.Contrast(im).enhance(rnd.uniform(0.98,1.02))
+            except Exception: pass
+            if H>=W and min(W,H)<1080:   # ★구글 이미지SEO: 세로·정사각(인물)만 짧은 변 1080 확보. 가로 배너는 과확대 방지 위해 유지.
                 sc=1080/min(W,H); im=im.resize((round(W*sc),round(H*sc)),Image.LANCZOS); W,H=im.size
             fpath=next((f for f in _PHONE_WM_FONTS if os.path.exists(f)),None)
-            ph=re.sub(r'\D','',str(phone or ''));
+            ph=re.sub(r'\D','',str(phone or ''))
             if len(ph)==11: ph=f'{ph[:3]}-{ph[3:7]}-{ph[7:]}'
-            wm=str(brand or keyword or '')[:14]
-            draw=ImageDraw.Draw(im,'RGBA')
+            _brand=str(brand or '')[:16]
+            _badges=[x.strip() for x in re.split(r'[,\n]',str(cfg.get('overlay_badges') or '내상제로,픽업가능')) if x.strip()][:3]
+            _bl=(str(cfg.get('overlay_brand_line') or '').strip() or (f'유흥 No.1 {_brand}' if _brand else '유흥 No.1')).replace('{brand}',_brand)
             if fpath:
-                wmf=ImageFont.truetype(fpath,max(22,W//18))
-                layer=Image.new('RGBA',(W,H),(0,0,0,0)); wd=ImageDraw.Draw(layer)
-                sx=max(160,W//3); sy=max(150,H//5); off=rnd.randint(-sx//2,0); a=rnd.randint(70,120)
-                for yy in range(-sy,H+sy,sy):
-                    ro=off+(sx//2 if (yy//sy)%2 else 0)
-                    for xx in range(-sx+ro,W+sx,sx):
-                        wd.text((xx,yy),wm or ' ',font=wmf,fill=(255,255,255,a))
-                layer=layer.rotate(rnd.choice([28,32,-30,35]),expand=False,resample=Image.BICUBIC)
-                im=Image.alpha_composite(im.convert('RGBA'),layer).convert('RGB'); draw=ImageDraw.Draw(im,'RGBA')
-                bf=ImageFont.truetype(fpath,max(30,W//14)); pf=ImageFont.truetype(fpath,max(40,W//9))
-                pad=max(14,W//40); at_top=rnd.random()<0.7
-                def _tw(s,f):
-                    bb=draw.textbbox((0,0),s,font=f); return bb[2]-bb[0],bb[3]-bb[1]
-                bw,bh=_tw(wm or ' ',bf); pw,phh=_tw(ph or ' ',pf)
-                bw2=max(bw,pw)+pad*2; bh2=bh+phh+pad*3
-                bx=rnd.choice([pad,pad,(W-bw2)//2]); by=pad if at_top else H-bh2-pad
-                plate=Image.new('RGBA',(bw2,bh2),(0,0,0,0)); pd=ImageDraw.Draw(plate)
-                pd.rounded_rectangle([0,0,bw2-1,bh2-1],radius=max(10,W//50),fill=(15,15,20,rnd.randint(120,175)))
-                im.paste(plate,(bx,by),plate); draw=ImageDraw.Draw(im,'RGBA')
-                def _sh(x,y,s,f,col):
-                    draw.text((x+2,y+2),s,font=f,fill=(0,0,0,210)); draw.text((x,y),s,font=f,fill=col+(255,))
-                _sh(bx+pad,by+pad,wm,bf,rnd.choice([(255,60,110),(255,255,255),(255,210,70),(120,220,130)]))
-                if ph: _sh(bx+pad,by+pad*2+bh,ph,pf,rnd.choice([(255,255,255),(255,220,90),(120,230,140)]))
-            q=rnd.randint(84,92)
+                _GOLD=(226,190,120); _GOLDL=(242,214,150); _GOLDD=(196,150,74); _DARK=(38,26,12)
+                im=im.convert('RGB'); _dr=ImageDraw.Draw(im,'RGBA')
+                def _tb(t,f): b=_dr.textbbox((0,0),t,font=f); return b[2]-b[0],b[3]-b[1]
+                def _fit(t,s,mw):
+                    while s>14:
+                        f=ImageFont.truetype(fpath,s); w,h=_tb(t,f)
+                        if w<=mw: return f,w,h
+                        s-=2
+                    f=ImageFont.truetype(fpath,14); w,h=_tb(t,f); return f,w,h
+                mg=max(22,W//24); pw=W-2*mg; ip=max(16,W//30)
+                bf=ImageFont.truetype(fpath,max(16,W//30))
+                rf,rw,rh=_fit(_bl,W//19,pw-2*ip)
+                pnum=('☎  '+ph) if ph else ''
+                pf,pnw,pnh=_fit(pnum or ' ',W//11,pw-2*ip)
+                bpadx=max(14,W//46); bpady=max(8,W//90); dot=max(6,W//150); gapb=max(12,W//42)
+                _bsz=[_tb(t,bf) for t in _badges]
+                bh=((max([h for w,h in _bsz]) if _bsz else bf.size)+2*bpady) if _badges else 0
+                _bws=[w+2*bpadx+dot*2+8 for w,h in _bsz]
+                badges_w=sum(_bws)+gapb*max(0,len(_badges)-1)
+                gap=max(10,W//46)
+                btn_h=pnh+2*max(12,W//40); btn_w=min(pw-2*ip,pnw+2*max(26,W//14))
+                panel_h=ip+(bh+gap if _badges else 0)+rh+gap+btn_h+ip
+                bm=max(16,W//26)+rnd.randint(0,max(1,W//90))
+                py=H-bm-panel_h; px=mg; rad=max(18,W//32)
+                _plate=Image.new('RGBA',(pw,panel_h),(0,0,0,0)); _pd=ImageDraw.Draw(_plate)
+                _pd.rounded_rectangle([0,0,pw-1,panel_h-1],radius=rad,fill=(16,13,20,180),outline=_GOLD+(230,),width=max(2,W//360))
+                _pd.line([(rad,8),(pw-rad,8)],fill=_GOLD+(120,),width=max(1,W//720))
+                im.paste(_plate,(px,py),_plate); _dr=ImageDraw.Draw(im,'RGBA')
+                cur_y=py+ip
+                if _badges:
+                    bx=px+(pw-badges_w)//2
+                    for i,t in enumerate(_badges):
+                        bw=_bws[i]
+                        _dr.rounded_rectangle([bx,cur_y,bx+bw,cur_y+bh],radius=bh//2,fill=(255,230,170,26),outline=_GOLD+(255,),width=max(2,W//420))
+                        cyc=cur_y+bh//2
+                        _dr.ellipse([bx+bpadx,cyc-dot,bx+bpadx+dot*2,cyc+dot],fill=_GOLDL+(255,))
+                        _dr.text((bx+bpadx+dot*2+8,cyc),t,font=bf,fill=_GOLDL+(255,),anchor='lm')
+                        bx+=bw+gapb
+                    cur_y+=bh+gap
+                def _sh(x,y,s,f,c): _dr.text((x+2,y+2),s,font=f,fill=(0,0,0,140),anchor='lm'); _dr.text((x,y),s,font=f,fill=c,anchor='lm')
+                cyc=cur_y+rh//2
+                if 'No.1' in _bl:
+                    _L,_,_R=_bl.partition('No.1'); lw,_=_tb(_L,rf); nw,_=_tb('No.1',rf); rww,_=_tb(_R,rf)
+                    sx=px+(pw-(lw+nw+rww))//2
+                    _sh(sx,cyc,_L,rf,(255,255,255,255)); _sh(sx+lw,cyc,'No.1',rf,_GOLDL+(255,)); _sh(sx+lw+nw,cyc,_R,rf,(255,255,255,255))
+                else:
+                    _dr.text((px+pw//2,cyc),_bl,font=rf,fill=(255,255,255,255),anchor='mm')
+                cur_y+=rh+gap
+                if pnum:
+                    bxx=px+(pw-btn_w)//2
+                    _grad=Image.new('RGB',(1,btn_h))
+                    for yy in range(btn_h):
+                        _t=yy/max(1,btn_h-1); _grad.putpixel((0,yy),tuple(int(_GOLDL[k]*(1-_t)+_GOLDD[k]*_t) for k in range(3)))
+                    _grad=_grad.resize((btn_w,btn_h))
+                    _mask=Image.new('L',(btn_w,btn_h),0); ImageDraw.Draw(_mask).rounded_rectangle([0,0,btn_w-1,btn_h-1],radius=btn_h//2,fill=255)
+                    im.paste(_grad,(bxx,cur_y),_mask); _dr=ImageDraw.Draw(im,'RGBA')
+                    _dr.text((bxx+btn_w//2,cur_y+btn_h//2),pnum,font=pf,fill=_DARK+(255,),anchor='mm')
+            q=rnd.randint(88,92)
         _IMG_GEN_DIR.mkdir(parents=True,exist_ok=True)
         h=hashlib.md5((str(base_url)+str(keyword)+secrets.token_hex(6)).encode()).hexdigest()[:16]
         _kwslug=re.sub(r'[^0-9A-Za-z가-힣]+','',str(keyword or ''))[:24]   # ★구글 이미지SEO: 파일명에 키워드(한글 유지). g_ 접두 유지로 정리 glob 호환
