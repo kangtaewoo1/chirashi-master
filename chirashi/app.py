@@ -480,7 +480,7 @@ def _gen_post_image(base_url, keyword, cfg, mode=None, brand='', phone='', seed=
             im=ImageEnhance.Contrast(im).enhance(rnd.uniform(0.97,1.03))
             q=rnd.randint(82,92)
         else:  # overlay — 깨끗한 원본에 브랜드+번호+대각선 워터마크(발행마다 스타일 랜덤)
-            if min(W,H)<1080:   # ★구글 이미지SEO(2026-12-02 대표님 경쟁사 역분석): 짧은 변 1080 확보(경쟁사 1080 기준). 큰 원본은 그대로.
+            if H>=W and min(W,H)<1080:   # ★구글 이미지SEO(2026-12-02 대표님 경쟁사 역분석): 세로·정사각(인물 사진)만 짧은 변 1080 확보(경쟁사 1080 기준). 가로 배너(예 1200x630)는 과확대·파일폭증 방지 위해 원본 유지.
                 sc=1080/min(W,H); im=im.resize((round(W*sc),round(H*sc)),Image.LANCZOS); W,H=im.size
             fpath=next((f for f in _PHONE_WM_FONTS if os.path.exists(f)),None)
             ph=re.sub(r'\D','',str(phone or ''));
