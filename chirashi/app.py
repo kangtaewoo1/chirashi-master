@@ -480,8 +480,8 @@ def _gen_post_image(base_url, keyword, cfg, mode=None, brand='', phone='', seed=
             im=ImageEnhance.Contrast(im).enhance(rnd.uniform(0.97,1.03))
             q=rnd.randint(82,92)
         else:  # overlay — 깨끗한 원본에 브랜드+번호+대각선 워터마크(발행마다 스타일 랜덤)
-            if max(W,H)<900:
-                sc=900/max(W,H); im=im.resize((int(W*sc),int(H*sc)),Image.LANCZOS); W,H=im.size
+            if min(W,H)<1080:   # ★구글 이미지SEO(2026-12-02 대표님 경쟁사 역분석): 짧은 변 1080 확보(경쟁사 1080 기준). 큰 원본은 그대로.
+                sc=1080/min(W,H); im=im.resize((round(W*sc),round(H*sc)),Image.LANCZOS); W,H=im.size
             fpath=next((f for f in _PHONE_WM_FONTS if os.path.exists(f)),None)
             ph=re.sub(r'\D','',str(phone or ''));
             if len(ph)==11: ph=f'{ph[:3]}-{ph[3:7]}-{ph[7:]}'
@@ -1161,7 +1161,11 @@ def _img_alt_caption(r, s, b, p, i):
     rv=variants[i % len(variants)]
     angle=_IMG_ANGLES[i % len(_IMG_ANGLES)]
     ph=str(p or '').strip()
-    alt=f'{rv} {ph} {angle}'.strip() if ph else f'{rv} {angle}'
+    # ★구글 이미지SEO(2026-12-02 대표님 '경쟁사 ALT=순수 키워드'): ALT은 키워드만(지역변형+업종).
+    #   번호·앵글은 정확키워드 매칭을 희석 → ALT에서 제거(번호는 이미지 픽셀에 이미 구워져 있음).
+    #   지역변형(원형/+역/+동) 로테이션은 유지 = 중복 방지 + 서구청/서구청역/서구청동 다중 쿼리 노출.
+    #   캡션(사람 눈에 보이는 설명)엔 앵글·번호 유지.
+    alt=rv
     cap=f'{rv} {angle} · {ph}'.strip(' ·') if ph else f'{rv} {angle}'
     return alt, cap
 
