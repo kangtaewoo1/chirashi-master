@@ -16635,16 +16635,16 @@ def api_admin_update():
 
 # ==================== HTML ====================
 HTML=r'''<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>찌라시 마스터 v6</title>
-<style>:root{--bg:#060913;--c:#0d1117;--b:#1a1f2e;--t:#c9d1d9;--d:#6b7280;--p:#3b82f6;--g:#22c55e;--r:#ef4444;--y:#f59e0b;--v:#8b5cf6}
+<style>:root{--bg:#0a0a0c;--c:#15151b;--b:#2a2a33;--t:#e6e6ea;--d:#7e7e8c;--p:#5b8cff;--g:#2ee6a0;--r:#ff5c5c;--y:#f5b544;--v:#a78bfa;--gold:#e2be78;--goldd:#c49a52}
 *{margin:0;padding:0;box-sizing:border-box}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--t);min-height:100vh;font-size:13px}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:radial-gradient(1100px 520px at 50% -8%,#1a1a24 0%,var(--bg) 58%) fixed,var(--bg);color:var(--t);min-height:100vh;font-size:13px}
 ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--b)}
-header{background:var(--c);border-bottom:1px solid var(--b);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
-.logo{font-size:15px;font-weight:700}.logo s{color:var(--p);text-decoration:none}
+header{background:linear-gradient(180deg,rgba(26,26,32,.92),rgba(12,12,16,.92));backdrop-filter:blur(8px);border-bottom:1px solid var(--b);padding:11px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100}
+.logo{font-size:15px;font-weight:800;letter-spacing:.3px}.logo s{color:var(--gold);text-decoration:none}
 .stats{display:flex;gap:12px;font-size:11px;color:var(--d)}.stats b{color:var(--t)}
 .tabs{display:flex;gap:2px;padding:10px 14px 0;flex-wrap:wrap}
 .tab{padding:7px 14px;border:1px solid transparent;border-radius:8px 8px 0 0;cursor:pointer;font-size:11px;color:var(--d);background:transparent}
-.tab.on{background:var(--c);border-color:var(--b);border-bottom-color:var(--c);color:var(--t);font-weight:600}
+.tab.on{background:var(--c);border-color:var(--b);border-bottom-color:var(--c);color:#fff;font-weight:700;box-shadow:inset 0 2px 0 var(--gold)}
 .wrap{max-width:1200px;margin:0 auto;padding:10px 14px}
 .panel{display:none;padding:10px 0}.panel.on{display:block}
 /* ★발행현황 탭 가독성 개선(대표님 '글씨·간격 빽빽함' 2026-09-09): 이 탭에서만 여백·글자 키움. 다른 탭 무영향. */
@@ -16673,7 +16673,7 @@ header{background:var(--c);border-bottom:1px solid var(--b);padding:10px 16px;di
 #p-set details.adv>summary::before{content:'▸ ';color:var(--d)}
 #p-set details.adv[open]>summary::before{content:'▾ '}
 @media (max-width:640px){ #p-set input,#p-set select,#p-set textarea{font-size:16px} #p-set .r3{grid-template-columns:1fr 1fr} }   /* 폰: iOS 확대 방지 16px 유지. 주의: 여는 중괄호 바로 뒤에 #을 붙이면 Jinja 주석 토큰이 되므로 반드시 띄움 */
-.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:14px;margin-bottom:10px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:10px;box-shadow:0 2px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.03)}
 .card h3{font-size:10px;color:var(--d);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
 .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 input,select,textarea{padding:8px 10px;border:1px solid var(--b);border-radius:6px;background:var(--bg);color:var(--t);font-size:12px;outline:none;font-family:inherit;width:100%}
@@ -16684,7 +16684,7 @@ textarea{resize:vertical;line-height:1.5}
 .btn:disabled{opacity:.4}.btn-xs{padding:3px 7px;font-size:10px}
 table{width:100%;border-collapse:collapse;font-size:11px}
 th{text-align:left;padding:5px 8px;color:var(--d);font-weight:500;border-bottom:2px solid var(--b);font-size:10px}
-td{padding:5px 8px;border-bottom:1px solid #111827}
+td{padding:5px 8px;border-bottom:1px solid #1d1d24}
 .st{display:inline-block;padding:2px 6px;border-radius:10px;font-size:9px;font-weight:600}
 .st-i{background:#1e293b;color:var(--d)}.st-ok{background:#052e16;color:var(--g)}.st-f{background:#450a0a;color:var(--r)}.st-y{background:#422006;color:var(--y)}
 .toast{position:fixed;top:12px;right:12px;z-index:999;padding:8px 14px;border-radius:6px;font-size:11px;font-weight:500;animation:in .3s}
