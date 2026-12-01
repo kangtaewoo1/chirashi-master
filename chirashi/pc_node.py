@@ -531,10 +531,20 @@ def run(once=False, workers=None, idle=30):
     _HB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.node_heartbeat')
     _hb_stop = threading.Event()
     def _hb_beat():
+        _tick = 0
         while not _hb_stop.is_set():
             try:
                 with open(_HB_FILE, 'w', encoding='utf-8') as _f: _f.write(str(int(time.time())))
             except Exception: pass
+            # ★서버 생존 하트비트(2026-12-01 대표님 'PC 24시간 켜뒀는데 끊김 뜬다'): 60초마다 서버에 생존신호 →
+            #   발행 배치가 길거나 할 일이 없어(claim/report를 안 해도) 관제실에 항상 '온라인' 표시. action은 비워
+            #   보내 마지막 상태(발행 N곳 등)는 유지(_node_beat는 action 비면 last만 갱신).
+            _tick += 1
+            if _tick % 3 == 0:
+                try:
+                    requests.post(f"{SERVER}/api/pipeline/node-beat?token={SERVER_TOKEN}",
+                                  json={"node_id": NODE_ID}, headers=UA, timeout=15, verify=False)
+                except Exception: pass
             _hb_stop.wait(20)
     threading.Thread(target=_hb_beat, name='node-heartbeat', daemon=True).start()
     _last_prof_clean = 0.0
