@@ -12628,8 +12628,14 @@ def _sec_headers(resp):
         return resp
     # 검색엔진 색인·아카이브 금지 + 임베드(아이프레임) 차단 + 스니핑·캐시 방지 (대시보드/HTML 전용)
     resp.headers['X-Robots-Tag']='noindex, nofollow, noarchive, nosnippet, noimageindex'
-    resp.headers['X-Frame-Options']='DENY'
-    resp.headers['Content-Security-Policy']="frame-ancestors 'none'"
+    try: _ops=request.path.startswith('/ops')
+    except Exception: _ops=False
+    if _ops:   # ★/ops(운영실)는 /classic 안에 iframe으로 흡수(2026-12-02 대표님 '하나로 통합') — 동일출처 임베드만 허용
+        resp.headers['X-Frame-Options']='SAMEORIGIN'
+        resp.headers['Content-Security-Policy']="frame-ancestors 'self'"
+    else:
+        resp.headers['X-Frame-Options']='DENY'
+        resp.headers['Content-Security-Policy']="frame-ancestors 'none'"
     resp.headers['X-Content-Type-Options']='nosniff'
     resp.headers['Referrer-Policy']='no-referrer'
     # 캐시 완전 방지 — Cloudflare가 옛 화면(구버전)을 붙잡는 문제 해결.
@@ -12729,7 +12735,14 @@ def logout():
 
 @app.route('/')
 def index():
-    # ★운영실(2026-11-09): 새 관리 화면. 키워드·이미지·세부 설정은 기존 화면(/classic)에 그대로.
+    # ★2026-12-02 대표님 '구버전/신버전 둘 다 나온다 → 하나로': 메인(/)을 /classic(전체 탭·블랙테마)로 통일.
+    #   운영실(OPS_HTML)은 /ops로 유지하고, 그 발행기록·실패원인·발행제어 탭을 /classic 안에 iframe으로 흡수.
+    sites=load_sites()
+    return R('대시보드',cfg=load_config(),sites=sites,
+             publish_sites=[s for s in sites if is_publishable(s)],wk=wk_stats,wk_on=wk_active)
+
+@app.route('/ops')
+def index_ops():
     from flask import Response
     return Response(OPS_HTML,mimetype='text/html; charset=utf-8')
 
@@ -16737,7 +16750,7 @@ DASH_HTML=r'''<header><div class="logo" onclick="window.scrollTo({top:0,behavior
 <div class="stats" id="live"><span>큐:<b id="q">0</b></span><span>성공:<b id="ok" style="color:var(--g)">0</b></span><span>실패:<b id="fl" style="color:var(--r)">0</b></span><span>스킵:<b id="sk" style="color:var(--y)">0</b></span><span>발행워커:<b id="ws" style="color:var(--d)">-</b></span><span style="margin-left:10px;padding-left:10px;border-left:1px solid var(--b)">🎯 발행가능 <b id="siteGoal" style="color:var(--p)">-</b></span></div>
 <a href="/logout" class="btn-xs" style="background:var(--b);color:var(--d);text-decoration:none">로그아웃</a></header>
 
-<div class="tabs"><button id="tab-gen" class="tab" onclick="T('gen')" style="display:none">글 생성</button><button class="tab on" onclick="T('wlog')">발행 현황</button><button class="tab" onclick="T('kw')">키워드</button><button class="tab" onclick="T('images')">이미지 저장</button><button class="tab" onclick="T('sites')">사이트 (<span id="siteTabCount">{{sites|length}}</span>)</button><button id="tab-mem" class="tab" onclick="T('mem')" style="display:none">회원·정산</button><button class="tab" onclick="T('ops')">운영 대시보드</button><button class="tab" onclick="T('set')">설정</button></div>
+<div class="tabs"><button id="tab-gen" class="tab" onclick="T('gen')" style="display:none">글 생성</button><button class="tab on" onclick="T('wlog')">발행 현황</button><button class="tab" onclick="T('phist')">발행 기록</button><button class="tab" onclick="T('fails')">실패 원인</button><button class="tab" onclick="T('ctl')">발행 제어</button><button class="tab" onclick="T('kw')">키워드</button><button class="tab" onclick="T('images')">이미지 저장</button><button class="tab" onclick="T('sites')">사이트 (<span id="siteTabCount">{{sites|length}}</span>)</button><button id="tab-mem" class="tab" onclick="T('mem')" style="display:none">회원·정산</button><button class="tab" onclick="T('ops')">운영 대시보드</button><button class="tab" onclick="T('set')">설정</button></div>
 <div class="wrap"><div id="toasts"></div>
 <div id="pvOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;padding:20px" onclick="if(event.target===this)closePreview()">
 <div style="max-width:820px;margin:0 auto;background:#fff;color:#222;border-radius:10px;max-height:90vh;overflow:auto">
@@ -16999,6 +17012,9 @@ DASH_HTML=r'''<header><div class="logo" onclick="window.scrollTo({top:0,behavior
 
 </div>
 
+<div id="p-phist" class="panel"><iframe data-src="/ops?embed=1#posts" title="발행 기록" style="width:100%;height:82vh;border:1px solid var(--b);border-radius:12px;background:var(--c)"></iframe></div>
+<div id="p-fails" class="panel"><iframe data-src="/ops?embed=1#fail" title="실패 원인" style="width:100%;height:82vh;border:1px solid var(--b);border-radius:12px;background:var(--c)"></iframe></div>
+<div id="p-ctl" class="panel"><iframe data-src="/ops?embed=1#ctl" title="발행 제어" style="width:100%;height:82vh;border:1px solid var(--b);border-radius:12px;background:var(--c)"></iframe></div>
 <div id="p-set" class="panel">
 <p><a href="/site-knowledge" style="color:#60a5fa">사이트별 가입·로그인 학습 및 실측 내역</a></p>
 <p><a href="/telpan" style="color:#60a5fa">텔판 자동발행 연결 · 계정 저장 및 서버 발행 검증</a></p>
@@ -17128,7 +17144,7 @@ DASH_HTML=r'''<header><div class="logo" onclick="window.scrollTo({top:0,behavior
 const $=id=>document.getElementById(id);
 // ★탭 전환 방어(대표님 제보 '빈페이지 뜸' 2026-09-09): 탭버튼/패널이 없거나 렌더 1개가 던져도
 //   페이지 전체가 하얗게 비지 않도록 null가드 + try/catch. 패널은 무조건 먼저 보이게 한 뒤 렌더 호출.
-function T(n){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const _tb=document.querySelector(`[onclick="T('${n}')"]`);if(_tb)_tb.classList.add('on');const _pn=$('p-'+n);if(_pn)_pn.classList.add('on');try{if(n==='wlog'){renderWorkerLog();renderHistory();renderCaptchaTasks()}if(n==='ops'){loadOps();renderStats();loadUsageDashboard();startUsageAuto()}else{stopUsageAuto()}if(n==='set'){loadCfgUI();loadRegionTool()}if(n==='gen'){loadPool();loadImages();loadRegionTool()}if(n==='kw'){loadWorkrooms();loadRegionTool()}if(n==='mem'){renderMembers();if(!document.querySelector('.mSite'))fillSiteBox([])}if(n==='sites'){renderBoard();renderSites()}}catch(e){console.error('탭 렌더 오류',n,e)}}
+function T(n){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));const _tb=document.querySelector(`[onclick="T('${n}')"]`);if(_tb)_tb.classList.add('on');const _pn=$('p-'+n);if(_pn)_pn.classList.add('on');if(_pn){const _if=_pn.querySelector('iframe[data-src]');if(_if&&!_if.getAttribute('src'))_if.setAttribute('src',_if.getAttribute('data-src'))}try{if(n==='wlog'){renderWorkerLog();renderHistory();renderCaptchaTasks()}if(n==='ops'){loadOps();renderStats();loadUsageDashboard();startUsageAuto()}else{stopUsageAuto()}if(n==='set'){loadCfgUI();loadRegionTool()}if(n==='gen'){loadPool();loadImages();loadRegionTool()}if(n==='kw'){loadWorkrooms();loadRegionTool()}if(n==='mem'){renderMembers();if(!document.querySelector('.mSite'))fillSiteBox([])}if(n==='sites'){renderBoard();renderSites()}}catch(e){console.error('탭 렌더 오류',n,e)}}
 function toast(m,c='ok'){const d=$('toasts');const e=document.createElement('div');e.className='toast toast-'+c;e.textContent=m;d.appendChild(e);setTimeout(()=>e.remove(),2500)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 async function api(p,m,b){try{const o={method:m,headers:{'Content-Type':'application/json'}};if(b)o.body=JSON.stringify(b);const r=await fetch('/api'+p,o);
@@ -18061,6 +18077,7 @@ table.posts td.ti{max-width:520px}
 .why{display:block;font-size:12px;color:var(--accent);margin-top:4px}
 input[type=date]{border:1px solid var(--line);background:var(--surface);padding:4px 8px;border-radius:2px;min-height:32px;font-family:var(--mono)}
 .log a{color:var(--main)}
+body.embed header.top,body.embed nav.tabs{display:none!important}body.embed main{padding-top:calc(var(--u)*2)}
 @media (max-width:860px){
   .wrap{padding:0 16px}
   header.top .wrap{grid-template-columns:1fr auto;row-gap:var(--u)} .live{grid-column:1/-1;grid-row:2}
@@ -18460,7 +18477,7 @@ $('#btnTokRot').onclick=async()=>{
 };
 
 /* ---------- 시작 ---------- */
-{api('/api/ops/overview').then(o=>{OV=o;liveText(o)}).catch(()=>{});const _v=(location.hash||'').slice(1)||store.get('ops.view','now');show(['now','posts','sites','fail','ctl'].includes(_v)?_v:'now');}
+{if(new URLSearchParams(location.search).get('embed')){document.documentElement.setAttribute('data-theme','dark');document.body.classList.add('embed')}api('/api/ops/overview').then(o=>{OV=o;liveText(o)}).catch(()=>{});const _v=(location.hash||'').slice(1)||store.get('ops.view','now');show(['now','posts','sites','fail','ctl'].includes(_v)?_v:'now');}
 setInterval(()=>{if(document.hidden)return;if(view==='now')loadNow();else{api('/api/ops/overview').then(liveText).catch(()=>{});if(view==='sites'&&!SEL.size)loadSites();if(view==='posts')loadPosts()}},20000);
 </script>
 </body></html>'''
