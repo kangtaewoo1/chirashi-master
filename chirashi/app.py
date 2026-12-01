@@ -2600,17 +2600,22 @@ _MONEY_SENT=['좀 더 자세한 정보는 {a}에서 확인하실 수 있습니�
 def _money_backlink_html(region, service, cfg):
     """머니사이트로 가는 본문 앵커 백링크 1개(<p> 리스트). 없으면 []."""
     try:
-        url=(cfg.get('money_backlink_url') or '').strip()
-        if not url or not cfg.get('money_backlink_on', True): return []
-        # ★일부 글만 머니사이트 백링크(2026-12-01 대표님 '너무 많이 걸면 링크 스킴으로 페널티'): money_backlink_ratio
-        #   비율(0~1, 기본 0.3=30%)로 랜덤 샘플링해 자연스러운 링크 프로필 유지. 나머지 글은 내부 관련글 링크만.
+        if not cfg.get('money_backlink_on', True): return []
+        # ★여러 머니사이트 로테이션(2026-12-01 대표님 'imweb 사이트들도 추가'): money_backlink_url을 줄바꿈/콤마로
+        #   여러 개 넣으면 글마다 랜덤으로 하나 골라 백링크 → 여러 머니사이트에 분산(각 사이트 더 안전하게 부스트).
+        urls=[u.strip() for u in re.split(r'[\n,]+', str(cfg.get('money_backlink_url') or '')) if u.strip().startswith('http')]
+        if not urls: return []
+        url=random.choice(urls)
+        # ★일부 글만 머니사이트 백링크: money_backlink_ratio(0~1, 기본 0.3). 나머지 글은 내부 관련글 링크만.
         try: _ratio=float(cfg.get('money_backlink_ratio', 0.3) or 0.3)
         except (TypeError,ValueError): _ratio=0.3
         if random.random() >= max(0.0, min(1.0, _ratio)): return []
         rg=(str(region or '').strip())
-        anchors=[rg+'노래방', rg+' 노래방', rg+'가라오케', rg+'노래방 추천', '노래방 정보', rg+' 유흥 정보']
-        anchors=[a.strip() for a in anchors if a.strip() and a.strip()!='노래방']
-        anc=random.choice(anchors) if anchors else '노래방 정보'
+        # 앵커: 지역+유흥 업종(머니사이트들이 노래방·가라오케·쓰리노·셔츠룸이라 두루 어울림), 지역마다 달라 footprint↓
+        _at=random.choice(['노래방','가라오케','쓰리노','셔츠룸','하이퍼블릭','노래방 추천','가라오케 추천'])
+        anchors=[rg+_at, rg+' '+_at, _at+' 정보', rg+' 유흥 정보']
+        anchors=[a.strip() for a in anchors if a.strip() and a.strip()!=_at]
+        anc=random.choice(anchors) if anchors else (_at+' 정보')
         a='<a href="'+html_lib.escape(url,quote=True)+'" target="_blank">'+html_lib.escape(anc)+'</a>'
         return ['<p style="line-height:1.9;">'+random.choice(_MONEY_SENT).replace('{a}',a)+'</p>']
     except Exception:
