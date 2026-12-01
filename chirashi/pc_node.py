@@ -238,7 +238,7 @@ def _claim(n):
         if r.status_code != 200:
             log(f"claim 실패 HTTP {r.status_code}"); return []
         d = r.json()
-        if isinstance(d.get("llm"), dict): _SERVER_LLM.update(d["llm"]); _sync_imap_to_local(d["llm"]); _sync_turnstile_to_local(d["llm"])   # 서버 LLM·IMAP·Turnstile 보관
+        if isinstance(d.get("llm"), dict): _SERVER_LLM.update(d["llm"]); _sync_imap_to_local(d["llm"]); _sync_turnstile_to_local(d["llm"]); _sync_contact_to_local(d["llm"])   # 서버 LLM·IMAP·Turnstile·번호 보관
         return d.get("candidates") or []
     except Exception as e:
         log(f"claim 오류: {e}"); return []
@@ -257,6 +257,24 @@ def _sync_imap_to_local(s):
         log("서버 IMAP(지메일) 로컬 반영 — cafe24 이메일인증 자동처리 활성")
     except Exception as e:
         log(f"IMAP 로컬반영 실패(무시): {str(e)[:60]}")
+
+
+def _sync_contact_to_local(s):
+    """서버가 내려준 발행 전화번호·브랜드를 노드 로컬 config.json에 저장(2026-12-01 대표님 '노드 발행글 번호가
+       기본값 8275-5736으로 나옴'): pick_phone/_local_brand가 load_config()로 직접 읽어서, 노드 로컬 기본값을
+       쓰지 않게 관제실의 실제 번호를 로컬에 박는다(IMAP 패턴). 값이 바뀔 때만 저장."""
+    try:
+        ph=(s.get("phone") or "").strip()
+        if not ph: return
+        c = app.load_config(); changed=False
+        if c.get("phone")!=ph: c["phone"]=ph; changed=True
+        if s.get("phones") is not None and c.get("phones")!=s.get("phones"): c["phones"]=s.get("phones"); changed=True
+        if s.get("brand") and c.get("brand")!=s.get("brand"): c["brand"]=s.get("brand"); changed=True
+        if changed:
+            app.save_config(c)
+            log(f"서버 발행번호·브랜드 로컬 반영 — {ph}")
+    except Exception as e:
+        log(f"번호/브랜드 로컬반영 실패(무시): {str(e)[:60]}")
 
 
 def _report(results):
@@ -292,7 +310,7 @@ def _claim_sites(n):
             if r.status_code != 200:
                 return []
             d = r.json() or {}
-            if isinstance(d.get("llm"), dict): _SERVER_LLM.update(d["llm"]); _sync_turnstile_to_local(d["llm"])   # 서버 LLM·Turnstile 설정 보관
+            if isinstance(d.get("llm"), dict): _SERVER_LLM.update(d["llm"]); _sync_turnstile_to_local(d["llm"]); _sync_contact_to_local(d["llm"])   # 서버 LLM·Turnstile·번호 설정 보관
             return d.get("sites") or []
         except Exception:
             if _att < 1:

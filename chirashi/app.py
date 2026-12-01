@@ -11008,7 +11008,10 @@ def _llm_for_nodes():
             'imap_host':(c.get('imap_host') or 'imap.gmail.com').strip(),
             # ★Turnstile 사람 클릭 모드(2026-10-02): 관제실 설정이 노드 로컬 config에 반영되게 함께 내려줌.
             'turnstile_mode':(str(c.get('turnstile_mode') or 'auto')).strip().lower(),
-            'turnstile_human_wait_sec':int(c.get('turnstile_human_wait_sec') or 180)}
+            'turnstile_human_wait_sec':int(c.get('turnstile_human_wait_sec') or 180),
+            # ★발행 전화번호·브랜드도 노드에 내려줌(2026-12-01 대표님 '노드 발행글 번호가 기본값 8275-5736으로 나옴'):
+            #   노드 로컬 config 기본값(01082755736)을 쓰던 것 → 관제실의 실제 번호(pick_phone/_local_brand가 읽음)로.
+            'phone':(c.get('phone') or '').strip(),'phones':(c.get('phones') or ''),'brand':(c.get('brand') or '').strip()}
 
 def _has_write_path(c):
     """게시판형(글쓰기 가능성) 후보인지 — auto_pipeline_once와 /api/pipeline/claim 공통 판정(DRY)."""
