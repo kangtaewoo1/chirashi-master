@@ -9242,52 +9242,64 @@ def _rescreen_rejected_once():
     _UA={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36'}
     with _cand_lock:
         targets=[dict(c) for c in load_cands()
-                 if c.get('status')=='rejected' and not c.get('write_form')
+                 if c.get('status')=='rejected'
                  and str(c.get('platform') or 'gnuboard')=='gnuboard' and c.get('reachable')
-                 and not c.get('rescreen_v1')]
-    add_log(f'[재검수 시작] rejected·폼없음·그누보드 {len(targets)}곳 재판정(write_form 재검출 + JS-WAF 감지)','정리')
+                 and not c.get('rescreen_v2')]
+    add_log(f'[재검수 시작] rejected·그누보드 {len(targets)}곳 재판정(비회원폼 + JS-WAF + 로그인판 노드연료)','정리')
     def _one(c):
         try:
-            if _recheck_write_form(c):
-                return (c.get('id'),True,False,c.get('write_url') or '')
+            # 1) 비회원(게스트) 폼 재검출 — v1에서 이미 봤으면 생략(게스트 아님 확정)
+            if not c.get('rescreen_v1') and _recheck_write_form(c):
+                return (c.get('id'),'guest',c.get('write_url') or '')
             base=c.get('base') or ''
             if not base:
                 _m=re.match(r'(https?://[^/]+)',str(c.get('url') or '')); base=_m.group(1) if _m else ''
-            waf=False
-            if base:
-                _bo=c.get('bo_table') or 'free'
-                try:
-                    _h=(_rq.get(base+f'/bbs/write.php?bo_table={_bo}',timeout=10,verify=False,headers=_UA).text or '')[:3000]
-                    waf=('cupid.js' in _h or 'slowAES' in _h or 'ckattempt' in _h)
-                except Exception: pass
-            return (c.get('id'),False,waf,'')
+            if not base: return (c.get('id'),'none','')
+            _bo=c.get('bo_table') or 'free'
+            try:
+                _h=(_rq.get(base+f'/bbs/write.php?bo_table={_bo}',timeout=10,verify=False,headers=_UA).text or '')[:60000]
+            except Exception:
+                return (c.get('id'),'none','')
+            _hl=_h.lower()
+            # 2) JS-WAF(cupid/slowAES) — 서버 HTTP는 stub만, 노드 크롬이 자동통과
+            if ('cupid.js' in _hl) or ('slowaes' in _hl) or ('ckattempt' in _hl):
+                return (c.get('id'),'waf','')
+            # 3) 글쓰기 폼 스킨 있는데 비회원 필드(wr_name+wr_password) 없음 = 로그인 게시판 → 노드 연료
+            _skin=bool(re.search(r'wr_content|<textarea|cheditor|smarteditor|ckeditor',_hl))
+            _guest=('wr_name' in _hl and 'wr_password' in _hl)
+            if _skin and not _guest:
+                return (c.get('id'),'login','')
+            return (c.get('id'),'none','')
         except Exception:
-            return (c.get('id'),False,False,'')
-    _rec=_waf=0; _CH=400
+            return (c.get('id'),'none','')
+    _rec=_waf=_login=0; _CH=400
     for _i in range(0,len(targets),_CH):
         _chunk=targets[_i:_i+_CH]; _out={}
         try:
             with _cf.ThreadPoolExecutor(max_workers=12) as _ex:
-                for _cid,_ok,_wf,_wu in _ex.map(_one,_chunk): _out[_cid]=(_ok,_wf,_wu)
+                for _cid,_kind,_wu in _ex.map(_one,_chunk): _out[_cid]=(_kind,_wu)
         except Exception:
-            for _c in _chunk: _out.setdefault(_c.get('id'),(False,False,''))
+            for _c in _chunk: _out.setdefault(_c.get('id'),('none',''))
         with _cand_lock:
             _cds=load_cands()
             for _c in _cds:
                 _r=_out.get(_c.get('id'))
-                if not _r: continue
-                _ok,_wf,_wu=_r; _c['rescreen_v1']=True
-                if _ok:
+                if _r is None: continue
+                _kind,_wu=_r; _c['rescreen_v1']=True; _c['rescreen_v2']=True
+                if _kind=='guest':
                     _c['status']='ready'; _c['write_form']=True; _c['posting_authorized']=True
                     if _wu: _c['write_url']=_wu
-                    _c['reject_reason']='재검수: write_form 재검출(폼 있음 — 발행 대기)'; _rec+=1
-                elif _wf:
+                    _c['reject_reason']='재검수: write_form 재검출(비회원 폼 — 발행 대기)'; _rec+=1
+                elif _kind=='waf':
                     _c['status']='ready'; _c['needs_browser']=True; _c['js_waf']=True; _c['posting_authorized']=True
                     _c['reject_reason']='재검수: JS-WAF(cupid/slowAES) — 노드 브라우저가 챌린지 통과 발행'; _waf+=1
+                elif _kind=='login':
+                    _c['status']='ready'; _c['login_required']=True; _c['posting_authorized']=True; _c['write_form']=False
+                    _c['reject_reason']='재검수: 로그인 게시판 — 노드(한국IP) 자동가입/로그인 발행 대상'; _login+=1
             save_cands(_cds)
-        add_log(f'[재검수 진행] {min(_i+_CH,len(targets))}/{len(targets)} · 폼복구 {_rec} · WAF {_waf}','정리')
+        add_log(f'[재검수 진행] {min(_i+_CH,len(targets))}/{len(targets)} · 비회원폼 {_rec} · WAF {_waf} · 로그인판 {_login}','정리')
         time.sleep(2)
-    add_log(f'[재검수 완료] 폼복구 {_rec}곳(ready·발행가능) + JS-WAF {_waf}곳(노드전담) / 대상 {len(targets)}곳','정리')
+    add_log(f'[재검수 완료] 비회원폼 {_rec}(서버/노드) + JS-WAF {_waf}(노드) + 로그인판 {_login}(노드) / 대상 {len(targets)}곳','정리')
     _RESCREEN_DONE[0]=True
 
 def screen_candidate(url, cfg=None):
