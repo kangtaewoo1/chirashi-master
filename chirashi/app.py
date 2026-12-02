@@ -1369,6 +1369,18 @@ def _region_alias_map(cfg=None):
                 if k and v: m[k]=v
     except Exception: pass
     return m
+def apply_region_alias(s, cfg=None):
+    """섬·통칭 치환(영종동→영종도). 순수 지역토큰과 '지역+업종'(영종동하이퍼블릭) 앞부분 모두.
+       발행 생성 입구(generate_*)와 build_title 공용 → 제목·본문·이미지ALT·파일명 전부 일관 치환."""
+    try:
+        _s=str(s or '').strip()
+        if not _s: return s
+        al=_region_alias_map(cfg)
+        if _s in al: return al[_s]
+        _rg,_sv=_split_main_keyword(_s)
+        if _sv and _rg in al: return al[_rg]+_s[len(_rg):]
+        return _s
+    except Exception: return s
 
 _region_norm_cache={}
 def normalize_region(name, cfg=None):
@@ -1920,9 +1932,9 @@ def _local_brand(r, s):
     return (r+random.choice(pool)) if r else (s or '')
 
 def generate_rich_html(keywords, cfg, workroom_id=None, image_urls=None):
-    r=(keywords.get('지역') or '서울').strip()
+    r=apply_region_alias((keywords.get('지역') or '서울').strip(), cfg)   # ★섬·통칭 치환(영종동→영종도): 제목·본문·이미지ALT 전부 일관
     s=(keywords.get('서비스') or '셔츠룸').strip()
-    b=(keywords.get('브랜드') or '').strip() or _local_brand(r,s)
+    b=apply_region_alias((keywords.get('브랜드') or '').strip(), cfg) or _local_brand(r,s)
     # 제목: 키워드1 + 랜덤변형 번호 + 키워드2 + 키워드3  / 본문: 선택된 번호의 정상 표기
     title,rawphone=build_title(r,s,b,cfg)
     p=format_phone(rawphone)
@@ -2220,8 +2232,8 @@ def _ai_check(stage=''):
 def generate_post_gpt(keywords, cfg, workroom_id=None, image_urls=None, model_override=None):
     """OpenAI로 키워드1 중심의 장문 HTML 본문 생성. 실패 시 템플릿으로 폴백."""
     import requests as _rq
-    r=(keywords.get('지역') or '서울').strip(); s=(keywords.get('서비스') or '셔츠룸').strip()
-    b=(keywords.get('브랜드') or '').strip() or _local_brand(r,s)   # 인천홍마니 하드코딩 제거(대표님 2026-09-24)
+    r=apply_region_alias((keywords.get('지역') or '서울').strip(), cfg); s=(keywords.get('서비스') or '셔츠룸').strip()   # ★섬·통칭 치환(영종동→영종도)
+    b=apply_region_alias((keywords.get('브랜드') or '').strip(), cfg) or _local_brand(r,s)   # 인천홍마니 하드코딩 제거(대표님 2026-09-24)
     _rawph=pick_phone(cfg); p=format_phone(_rawph)
     # ★제공자 분기(대표님 2026-09-11): nvidia면 build.nvidia.com 무료 엔드포인트(OpenAI 호환 형식). 비용 $0.
     _prov=(cfg.get('llm_provider') or 'openrouter').strip().lower()
