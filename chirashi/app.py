@@ -1274,10 +1274,19 @@ def build_title(r,s,b,cfg,raw=None):
         if _bare in _strip: return False
         if _is_gu_si(_bare): return False
         return True
+    _alias=_region_alias_map(cfg)
+    def _apply_alias(_s):
+        # 섬·통칭 치환: '영종동'→'영종도'. 순수토큰 또는 '지역+업종'(영종동하이퍼블릭) 앞부분.
+        if _s in _alias: return _alias[_s]
+        _rg,_sv=_split_main_keyword(_s)
+        if _sv and _rg in _alias: return _alias[_rg]+_s[len(_rg):]
+        return _s
     def _nrm_region(_x):
         try:
             _s=str(_x or '').strip()
             if not _s: return _s
+            _al=_apply_alias(_s)
+            if _al!=_s: return _al              # ★섬·통칭 치환되면 그대로(동/도 정규화 건너뜀 — '영종도'의 도 보호)
             if _keep_dong(_s):
                 return _s                       # 순수 동 토큰: 하대원동·심곡동 그대로
             _rg,_sv=_split_main_keyword(_s)
@@ -1340,6 +1349,26 @@ KEEP_EUPMYEON=set('''통진읍 물금읍 봉담읍 화도읍 배방읍 진접읍
 #   설정 cfg['region_strip_dong'](콤마구분)로 대표님이 거점을 계속 추가 가능.
 STRIP_DONG=set('''부평 화정 평촌 동탄 일산 잠실 양재 신촌 광교 송도 구로 대림 주안 신도림
 야탑 간석 고잔 성남 안산 압구정 합정 신림 망원 서면'''.split())
+# ★섬·통칭 치환 REGION_ALIAS(2026-12-02 대표님 '영종동보다 영종도가 잘 먹힌다, 이런 지역 전국 파악'):
+#   행정'동'명보다 섬/통칭이 압도적으로 검색수요 큰 지역 — 발행 직전 '동→통칭' 치환.
+#   ★동제거/유지(STRIP/KEEP) 규칙보다 우선이고, 치환 후엔 normalize 건너뜀(그냥 두면 '영종도'의 '도'를
+#     道로 오인해 '영종'으로 깎임). 순수 지역토큰('영종동')과 '지역+업종'('영종동하이퍼블릭') 앞부분 모두 적용.
+#   생성 아닌 '치환'이라 해당 토큰이 실제 쓰일 때만 발동(안 쓰이는 섬 넣어도 무해). cfg['region_alias']
+#   ("영종동=영종도,여의동=여의도") 콤마구분으로 대표님이 추가/상회 가능.
+REGION_ALIAS={
+    '영종동':'영종도','여의동':'여의도','대부동':'대부도',   # 핵심(실측·대표님)
+    '영흥동':'영흥도','무의동':'무의도','자월동':'자월도','덕적동':'덕적도',  # 인천 섬(동 행정구역, 통칭 도)
+    '소야동':'소야도','백령동':'백령도','연평동':'연평도',   # 옹진 섬
+}
+def _region_alias_map(cfg=None):
+    m=dict(REGION_ALIAS)
+    try:
+        for pair in re.split(r'[,\n]', str((cfg or {}).get('region_alias','') or '')):
+            if '=' in pair:
+                k,v=pair.split('=',1); k=k.strip(); v=v.strip()
+                if k and v: m[k]=v
+    except Exception: pass
+    return m
 
 _region_norm_cache={}
 def normalize_region(name, cfg=None):
